@@ -15203,10 +15203,13 @@ nm_Bugrun(){
 					if(!DisableToolUse)
 						Click "Down"
 					r := 0
-					Loop 30
+					fightStart := A_TickCount
+					Loop
 					{ ;wait to kill
-						if(A_Index=30)
+						if (A_TickCount - fightStart >= 45000) { ; safety limit, bees may still be on their way from the hive
 							success:=1
+							break
+						}
 						deadSince := A_TickCount
 						Loop
 						{
@@ -15325,10 +15328,13 @@ nm_Bugrun(){
 						if(!DisableToolUse)
 							Click "Down"
 						r := 0
-						loop 10
+						fightStart := A_TickCount
+						Loop
 						{ ;wait to kill
-							if(A_Index=10)
+							if (A_TickCount - fightStart >= 20000) { ; safety limit, bees may still be on their way from the hive
 								success:=1
+								break
+							}
 							deadSince := A_TickCount
 							Loop
 							{
@@ -15437,9 +15443,12 @@ nm_Bugrun(){
 					if(!DisableToolUse)
 						Click "Down"
 					r := 0
-					loop 10 { ;wait to kill
-						if(A_Index=10)
+					fightStart := A_TickCount
+					loop { ;wait to kill
+						if (A_TickCount - fightStart >= 20000) { ; safety limit, bees may still be on their way from the hive
 							success:=1
+							break
+						}
 						deadSince := A_TickCount
 						Loop
 						{
@@ -15541,9 +15550,12 @@ nm_Bugrun(){
 					SendInput "{" RotUp " 4}"
 					if(!DisableToolUse)
 						Click "Down"
-					loop 10 { ;wait to kill
-						if(A_Index=10)
+					fightStart := A_TickCount
+					loop { ;wait to kill
+						if (A_TickCount - fightStart >= 20000) { ; safety limit, bees may still be on their way from the hive
 							success:=1
+							break
+						}
 						deadSince := A_TickCount
 						Loop
 						{
@@ -15658,9 +15670,12 @@ nm_Bugrun(){
 					if(!DisableToolUse)
 						Click "Down"
 					r := 0
-					loop 12 { ;wait to kill
-						if(A_Index=12)
+					fightStart := A_TickCount
+					loop { ;wait to kill
+						if (A_TickCount - fightStart >= 20000) { ; safety limit, bees may still be on their way from the hive
 							success:=1
+							break
+						}
 						deadSince := A_TickCount
 						Loop
 						{
@@ -15751,9 +15766,12 @@ nm_Bugrun(){
 						if(!DisableToolUse)
 							Click "Down"
 						r := 0
-						loop 15 { ;wait to kill
-							if(A_Index=15)
+						fightStart := A_TickCount
+						loop { ;wait to kill
+							if (A_TickCount - fightStart >= 20000) { ; safety limit, bees may still be on their way from the hive
 								success:=1
+								break
+							}
 							deadSince := A_TickCount
 							Loop
 							{
@@ -15904,9 +15922,12 @@ nm_Bugrun(){
 						Click "Down"
 					;disableDayOrNight:=1
 					r := 0
-					loop 20 { ;wait to kill
-						if(A_Index=20)
+					fightStart := A_TickCount
+					loop { ;wait to kill
+						if (A_TickCount - fightStart >= 30000) { ; safety limit, bees may still be on their way from the hive
 							success:=1
+							break
+						}
 						deadSince := A_TickCount
 						Loop
 						{
@@ -16166,9 +16187,12 @@ nm_Bugrun(){
 						if(!DisableToolUse)
 							Click "Down"
 						r := 0
-						loop 20 { ;wait to kill
-							if(A_Index=20)
+						fightStart := A_TickCount
+						loop { ;wait to kill
+							if (A_TickCount - fightStart >= 30000) { ; safety limit, bees may still be on their way from the hive
 								success:=1
+								break
+							}
 							deadSince := A_TickCount
 							Loop
 							{
