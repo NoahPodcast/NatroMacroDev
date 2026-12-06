@@ -12069,6 +12069,21 @@ nm_PlanterTimeUpdate(FieldName, SetStatus := 1)
 }
 ; true once no health bar has been seen for ms milliseconds (since = A_TickCount of the last sighting)
 nm_BugDeadFor(since, ms := 1000) => (A_TickCount - since >= ms)
+; screen areas where no mob can be, only interface: the honey/pollen bar at the very top and the corner of the "?" button
+; (not the chat box: boss health bars show there; not the bottom: bugs walking at the player's feet show there)
+nm_HealthBarInUI(x, y) {
+	global windowWidth, windowHeight
+	return (y < windowHeight * 0.06) || ((x > windowWidth * 0.94) && (y < windowHeight * 0.2))
+}
+; each bug field keeps its own kill time (in settings\bugfields.ini: nm_config.ini is rewritten at startup with known keys only), so stopping the macro mid-run does not make it redo fields it just cleared
+nm_BugFieldRecent(field) {
+	global MonsterRespawnTime
+	static respawn := Map("spider", 1830, "strawberry", 330, "mushroom", 330, "clover", 330, "blue flower", 330, "bamboo", 330
+		, "pineapple", 330, "pumpkin", 3630, "pine tree", 1230, "rose", 1230)
+	t := IniRead("settings\bugfields.ini", "BugFields", StrLower(field), 0)
+	return (nowUnix() - t) < floor(respawn[StrLower(field)] * (1 - (MonsterRespawnTime ? MonsterRespawnTime : 0) * 0.01))
+}
+nm_BugFieldDone(field) => IniWrite(nowUnix(), "settings\bugfields.ini", "BugFields", StrLower(field))
 ;syspalk if you're reading this hi
 ;(+) Keep this in for the final
 nm_HealthDetection(w:=0)
@@ -12122,7 +12137,8 @@ nm_HealthDetection(w:=0)
 		}
 		HealthBarPercent := (x1 > x) ? ((IsSet(x2) && (x2 > x)) ? Round((x1-x)/(x2-x)*100, 2) : 100.00) : 0.00
 		Gdip_FillRectangle(G, pBrush, x, y, i-x, y1-y)
-		HealthBars.Push(HealthBarPercent)
+		if !nm_HealthBarInUI(x + ((w = 1) ? windowWidth//2 : 0), y)
+			HealthBars.Push(HealthBarPercent)
 		if (A_Index > 100)
 		{
 			Break
@@ -15167,7 +15183,7 @@ nm_Bugrun(){
 		return
 
 	nm_setShiftLock(0)
-	bypass:=0
+	bypass:=0, bugLost:=0, bugSkip:=0, bugNone:=0
 	MoveSpeedFactor := round(18/MoveSpeedNum, 2)
 	if(((BugrunSpiderCheck || QuestSpider || RileyAll) && (nowUnix()-LastBugrunSpider)>floor(1830*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))) && HiveBees>=5){ ;30 minutes
 		nm_updateAction("Bugrun")
@@ -15177,6 +15193,7 @@ nm_Bugrun(){
 			;spider
 			BugRunField:="Spider"
 			success:=0
+			bugSkip:=0, bugNone:=0
 			while (not success){
 				if(A_Index>=3)
 					break
@@ -15184,6 +15201,7 @@ nm_Bugrun(){
 				nm_Reset(1, wait)
 				nm_setStatus("Traveling", "Spider")
 				nm_gotoField(BugRunField)
+				bugLost:=0
 				found:=0
 				Loop 20
 				{
@@ -15238,7 +15256,14 @@ nm_Bugrun(){
 					if nm_NightInterrupt()
 						return
 				}
+				else
+				{ ; no bug on arrival: it is already dead (respawn timer), do not reset and travel again
+					nm_setStatus("Skipped", BugRunField " (no bug, already dead)")
+					success:=1, bugNone:=1
+				}
 			}
+			if !bugSkip
+				nm_BugFieldDone(BugRunField)
 			LastBugrunSpider:=nowUnix()
 			IniWrite LastBugrunSpider, "settings\nm_config.ini", "Collect", "LastBugrunSpider"
 			TotalBugKills:=TotalBugKills+1
@@ -15246,7 +15271,7 @@ nm_Bugrun(){
 			PostSubmacroMessage("StatMonitor", 0x5555, 3, 1)
 			IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
 			IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
-			if(BugrunSpiderLoot){
+			if(!bugSkip && !bugNone && (BugrunSpiderLoot)){
 				if(!DisableToolUse)
 					Click "Down"
 				nm_setStatus("Looting", "Spider")
@@ -15270,7 +15295,7 @@ nm_Bugrun(){
 			if nm_NightInterrupt()
 				return
 			;head to ladybugs?
-			if((BugrunLadybugsCheck || QuestLadybugs || RileyLadybugs || RileyAll) && (nowUnix()-LastBugrunLadybugs)>floor(330*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))) {
+			if((BugrunLadybugsCheck || QuestLadybugs || RileyLadybugs || RileyAll) && (nowUnix()-LastBugrunLadybugs)>floor(330*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01)) && !nm_BugFieldRecent("strawberry")) {
 				bypass:=1
 				nm_setStatus("Traveling", "Ladybugs (Strawberry)")
 				movement :=
@@ -15297,10 +15322,17 @@ nm_Bugrun(){
 				;strawberry
 				BugRunField:="strawberry"
 				success:=0
+				bugSkip:=0, bugNone:=0
 				while (not success){
 					if(A_Index>=3)
 						break
 					if(not bypass){
+						if nm_BugFieldRecent(BugRunField) { ; cleared less than a respawn ago: do not go there
+							nm_setStatus("Skipped", BugRunField " (cleared recently)")
+							bugSkip:=1, bugLost:=1
+							break
+						}
+						bugLost:=0
 						wait:=min(5000, (50-HiveBees)*1000)
 						nm_Reset(1,wait)
 						nm_setStatus("Traveling", "Ladybugs (Strawberry)")
@@ -15363,13 +15395,20 @@ nm_Bugrun(){
 						if nm_NightInterrupt()
 							return
 					}
+					else
+					{ ; no bug on arrival: it is already dead (respawn timer), do not reset and travel again
+						nm_setStatus("Skipped", BugRunField " (no bug, already dead)")
+						success:=1, bugNone:=1
+					}
 				}
+				if !bugSkip
+					nm_BugFieldDone(BugRunField)
 				TotalBugKills:=TotalBugKills+2
 				SessionBugKills:=SessionBugKills+2
 				PostSubmacroMessage("StatMonitor", 0x5555, 3, 2)
 				IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
 				IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
-				if(BugrunLadybugsLoot){
+				if(!bugSkip && !bugNone && (BugrunLadybugsLoot)){
 					if(!DisableToolUse)
 						Click "Down"
 					nm_setStatus("Looting", "Ladybugs (Strawberry)")
@@ -15394,8 +15433,11 @@ nm_Bugrun(){
 				if nm_NightInterrupt()
 					return
 				;mushroom
-				BugRunField:="mushroom"
 				success:=0
+				bypass:=0
+				; walk there from strawberry, unless we never went to strawberry or mushroom was cleared recently
+				if (!bugLost && !nm_BugFieldRecent("mushroom")) {
+				BugRunField:="mushroom"
 				bypass:=1
 				nm_setStatus("Traveling", "Ladybugs (Mushroom)")
 				movement :=
@@ -15408,15 +15450,23 @@ nm_Bugrun(){
 				KeyWait "F14", "D T5 L"
 				KeyWait "F14", "T60 L"
 				nm_endWalk()
+				}
 			} else { ;HiveBees<5
 				success:=0
 				bypass:=0
 			}
 			BugRunField:="mushroom"
+			bugSkip:=0, bugNone:=0
 			while (not success){
 				if(A_Index>=3)
 					break
 				if(not bypass){
+					if nm_BugFieldRecent(BugRunField) { ; cleared less than a respawn ago: do not go there
+						nm_setStatus("Skipped", BugRunField " (cleared recently)")
+						bugSkip:=1, bugLost:=1
+						break
+					}
+					bugLost:=0
 					wait:=min(5000, (50-HiveBees)*1000)
 					nm_Reset(1, wait)
 					nm_setStatus("Traveling", "Ladybugs (Mushroom)")
@@ -15477,13 +15527,20 @@ nm_Bugrun(){
 					if nm_NightInterrupt()
 						return
 				}
+				else
+				{ ; no bug on arrival: it is already dead (respawn timer), do not reset and travel again
+					nm_setStatus("Skipped", BugRunField " (no bug, already dead)")
+					success:=1, bugNone:=1
+				}
 			}
+			if !bugSkip
+				nm_BugFieldDone(BugRunField)
 			TotalBugKills:=TotalBugKills+1
 			SessionBugKills:=SessionBugKills+1
 			PostSubmacroMessage("StatMonitor", 0x5555, 3, 1)
 			IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
 			IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
-			if(BugrunLadybugsLoot){
+			if(!bugSkip && !bugNone && (BugrunLadybugsLoot)){
 				if(!DisableToolUse)
 					Click "Down"
 				nm_setStatus("Looting", "Ladybugs (Mushroom)")
@@ -15514,10 +15571,17 @@ nm_Bugrun(){
 			success:=0
 			bypass:=0
 			BugRunField:="clover"
+			bugSkip:=0, bugNone:=0
 			while (not success){
 				if(A_Index>=3)
 					break
 				if(not bypass){
+					if nm_BugFieldRecent(BugRunField) { ; cleared less than a respawn ago: do not go there
+						nm_setStatus("Skipped", BugRunField " (cleared recently)")
+						bugSkip:=1, bugLost:=1
+						break
+					}
+					bugLost:=0
 					wait:=min(10000, (50-HiveBees)*1000)
 					nm_Reset(1, wait)
 					if((BugrunLadybugsCheck || QuestLadybugs || RileyLadybugs || RileyAll) && not (BugrunRhinoBeetlesCheck || QuestRhinoBeetles || BuckoRhinoBeetles)){
@@ -15577,8 +15641,15 @@ nm_Bugrun(){
 					if nm_NightInterrupt()
 						return
 				}
+				else
+				{ ; no bug on arrival: it is already dead (respawn timer), do not reset and travel again
+					nm_setStatus("Skipped", BugRunField " (no bug, already dead)")
+					success:=1, bugNone:=1
+				}
 
 			}
+			if !bugSkip
+				nm_BugFieldDone(BugRunField)
 			;done with ladybugs
 			LastBugrunLadybugs:=nowUnix()
 			IniWrite LastBugrunLadybugs, "settings\nm_config.ini", "Collect", "LastBugrunLadybugs"
@@ -15588,7 +15659,7 @@ nm_Bugrun(){
 			IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
 			IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 			;loot
-			if(((BugrunLadybugsCheck || QuestLadybugs || RileyLadybugs || RileyAll) && BugrunLadybugsLoot) || ((BugrunRhinoBeetlesCheck || QuestRhinoBeetles || BuckoRhinoBeetles || RileyAll) && BugrunRhinoBeetlesLoot)){
+			if(!bugSkip && !bugNone && (((BugrunLadybugsCheck || QuestLadybugs || RileyLadybugs || RileyAll) && BugrunLadybugsLoot) || ((BugrunRhinoBeetlesCheck || QuestRhinoBeetles || BuckoRhinoBeetles || RileyAll) && BugrunRhinoBeetlesLoot))){
 				if(!DisableToolUse)
 					Click "Down"
 				nm_setStatus("Looting")
@@ -15626,7 +15697,13 @@ nm_Bugrun(){
 				return
 			;blue flower
 			success:=0
-			if (BugRunField="clover") {
+			bugSkip:=0, bugNone:=0
+			if nm_BugFieldRecent("blue flower") { ; cleared less than a respawn ago: do not go there
+				BugRunField:="blue flower"
+				nm_setStatus("Skipped", BugRunField " (cleared recently)")
+				success:=1, bugSkip:=1, bugLost:=1
+			}
+			else if (BugRunField="clover" && !bugLost) {
 				Sleep 5000
 				BugRunField:="blue flower"
 				nm_setStatus("Traveling", "Rhino Beetles (Blue Flower)")
@@ -15647,6 +15724,7 @@ nm_Bugrun(){
 				nm_Reset(1,wait)
 				nm_setStatus("Traveling", "Rhino Beetles (Blue Flower)")
 				nm_gotoField(BugRunField)
+				bugLost:=0
 			}
 			while (not success){
 				if(A_Index>=3)
@@ -15704,7 +15782,14 @@ nm_Bugrun(){
 					if nm_NightInterrupt()
 						return
 				}
+				else
+				{ ; no bug on arrival: it is already dead (respawn timer), do not reset and travel again
+					nm_setStatus("Skipped", BugRunField " (no bug, already dead)")
+					success:=1, bugNone:=1
+				}
 			}
+			if !bugSkip
+				nm_BugFieldDone(BugRunField)
 			;done with Rhino Beetles if Hive has less than 5 bees
 			if(HiveBees<5){
 				LastBugrunRhinoBeetles:=nowUnix()
@@ -15716,7 +15801,7 @@ nm_Bugrun(){
 			IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
 			IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 			;loot
-			if(BugrunRhinoBeetlesLoot){
+			if(!bugSkip && !bugNone && (BugrunRhinoBeetlesLoot)){
 				if(!DisableToolUse)
 					Click "Down"
 				nm_setStatus("Looting")
@@ -15737,10 +15822,17 @@ nm_Bugrun(){
 				BugRunField:="bamboo"
 				success:=0
 				bypass:=0
+				bugSkip:=0, bugNone:=0
 				while (not success){
 					if(A_Index>=3)
 						break
 					if(not bypass){
+						if nm_BugFieldRecent(BugRunField) { ; cleared less than a respawn ago: do not go there
+							nm_setStatus("Skipped", BugRunField " (cleared recently)")
+							bugSkip:=1, bugLost:=1
+							break
+						}
+						bugLost:=0
 						wait:=min(10000, (50-HiveBees)*1000)
 						nm_Reset(1, wait)
 						nm_setStatus("Traveling", "Rhino Beetles (Bamboo)")
@@ -15800,7 +15892,14 @@ nm_Bugrun(){
 						if nm_NightInterrupt()
 							return
 					}
+					else
+					{ ; no bug on arrival: it is already dead (respawn timer), do not reset and travel again
+						nm_setStatus("Skipped", BugRunField " (no bug, already dead)")
+						success:=1, bugNone:=1
+					}
 				}
+				if !bugSkip
+					nm_BugFieldDone(BugRunField)
 				;done with Rhino Beetles if Hive has less than 10 bees
 				if(HiveBees<10){
 					LastBugrunRhinoBeetles:=nowUnix()
@@ -15812,7 +15911,7 @@ nm_Bugrun(){
 				IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
 				IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 				;loot
-				if(BugrunRhinoBeetlesLoot){
+				if(!bugSkip && !bugNone && (BugrunRhinoBeetlesLoot)){
 					if(!DisableToolUse)
 						Click "Down"
 					nm_setStatus("Looting")
@@ -15845,7 +15944,7 @@ nm_Bugrun(){
 		if(HiveBees>=10) {
 			;pineapple
 			BugRunField:="pineapple"
-			if((BugrunRhinoBeetlesCheck || QuestRhinoBeetles || BuckoRhinoBeetles || RileyAll) && MoveMethod="walk") {
+			if((BugrunRhinoBeetlesCheck || QuestRhinoBeetles || BuckoRhinoBeetles || RileyAll) && MoveMethod="walk" && BugRunField="bamboo" && !bugLost && !nm_BugFieldRecent("pineapple")) {
 				success:=0
 				bypass:=1
 				;walk from bamboo to pineapple
@@ -15884,10 +15983,17 @@ nm_Bugrun(){
 				bypass:=0
 			}
 			;start pineapple
+			bugSkip:=0, bugNone:=0
 			while (not success){
 				if(A_Index>=3)
 					break
 				if(not bypass){
+					if nm_BugFieldRecent(BugRunField) { ; cleared less than a respawn ago: do not go there
+						nm_setStatus("Skipped", BugRunField " (cleared recently)")
+						bugSkip:=1, bugLost:=1
+						break
+					}
+					bugLost:=0
 					wait:=min(20000, (50-HiveBees)*1000)
 					nm_Reset(1, wait)
 					if((BugrunMantisCheck || QuestMantis || BuckoMantis || RileyAll) && not (BugrunRhinoBeetlesCheck || QuestRhinoBeetles || BuckoRhinoBeetles)){
@@ -15958,7 +16064,14 @@ nm_Bugrun(){
 					if nm_NightInterrupt()
 						return
 				}
+				else
+				{ ; no bug on arrival: it is already dead (respawn timer), do not reset and travel again
+					nm_setStatus("Skipped", BugRunField " (no bug, already dead)")
+					success:=1, bugNone:=1
+				}
 			}
+			if !bugSkip
+				nm_BugFieldDone(BugRunField)
 			;done with Rhino Beetles
 			LastBugrunRhinoBeetles:=nowUnix()
 			IniWrite LastBugrunRhinoBeetles, "settings\nm_config.ini", "Collect", "LastBugrunRhinoBeetles"
@@ -15973,7 +16086,7 @@ nm_Bugrun(){
 			IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
 			IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 			;loot
-			if(((BugrunMantisCheck || QuestMantis || BuckoMantis || RileyAll) && BugrunMantisLoot) || ((BugrunRhinoBeetlesCheck || QuestRhinoBeetles || BuckoRhinoBeetles) && BugrunRhinoBeetlesLoot || RileyAll)){
+			if(!bugSkip && !bugNone && (((BugrunMantisCheck || QuestMantis || BuckoMantis || RileyAll) && BugrunMantisLoot) || ((BugrunRhinoBeetlesCheck || QuestRhinoBeetles || BuckoRhinoBeetles) && BugrunRhinoBeetlesLoot || RileyAll))){
 				if(!DisableToolUse)
 					Click "Down"
 				nm_setStatus("Looting")
@@ -15997,6 +16110,7 @@ nm_Bugrun(){
 				success:=0
 				bypass:=0
 				i:=0
+				bugSkip:=0, bugNone:=0
 				while (not success){
 					if(A_Index>=3)
 						break
@@ -16004,6 +16118,7 @@ nm_Bugrun(){
 					nm_Reset(1, wait)
 					nm_setStatus("Traveling", "Werewolf (Pumpkin)")
 					nm_gotoField(BugRunField)
+					bugLost:=0
 					found:=0
 					loop 20
 					{
@@ -16104,7 +16219,14 @@ nm_Bugrun(){
 						if nm_NightInterrupt()
 							return
 					}
+					else
+					{ ; no bug on arrival: it is already dead (respawn timer), do not reset and travel again
+						nm_setStatus("Skipped", BugRunField " (no bug, already dead)")
+						success:=1, bugNone:=1
+					}
 				}
+				if !bugSkip
+					nm_BugFieldDone(BugRunField)
 				LastBugrunWerewolf:=nowUnix()
 				IniWrite LastBugrunWerewolf, "settings\nm_config.ini", "Collect", "LastBugrunWerewolf"
 				TotalBugKills:=TotalBugKills+1
@@ -16112,7 +16234,7 @@ nm_Bugrun(){
 				PostSubmacroMessage("StatMonitor", 0x5555, 3, 1)
 				IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
 				IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
-				if(BugrunWerewolfLoot){
+				if(!bugSkip && !bugNone && (BugrunWerewolfLoot)){
 					if(!DisableToolUse)
 						Click "Down"
 					nm_setStatus("Looting", "Werewolf (Pumpkin)")
@@ -16148,7 +16270,7 @@ nm_Bugrun(){
 				;pine tree
 				BugRunField:="pine tree"
 				;walk to pine tree from pumpkin if just killed werewolf
-				if((BugrunWerewolfCheck || QuestWerewolf || RileyAll) && (nowUnix()-LastBugrunWerewolf)>floor(3630*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01))){
+				if((BugrunWerewolfCheck || QuestWerewolf || RileyAll) && (nowUnix()-LastBugrunWerewolf)>floor(3630*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01)) && !bugLost && !nm_BugFieldRecent("pine tree")){
 					success:=0
 					bypass:=1
 					nm_setStatus("Traveling", "Mantis (Pine Tree)")
@@ -16158,10 +16280,17 @@ nm_Bugrun(){
 					success:=0
 					bypass:=0
 				}
+				bugSkip:=0, bugNone:=0
 				while (not success){
 					if(A_Index>=3)
 						break
 					if(not bypass){
+						if nm_BugFieldRecent(BugRunField) { ; cleared less than a respawn ago: do not go there
+							nm_setStatus("Skipped", BugRunField " (cleared recently)")
+							bugSkip:=1, bugLost:=1
+							break
+						}
+						bugLost:=0
 						wait:=min(20000, (60-HiveBees)*1000)
 						nm_Reset(1, wait)
 						nm_setStatus("Traveling", "Mantis (Pine Tree)")
@@ -16221,7 +16350,14 @@ nm_Bugrun(){
 						if nm_NightInterrupt()
 							return
 					}
+					else
+					{ ; no bug on arrival: it is already dead (respawn timer), do not reset and travel again
+						nm_setStatus("Skipped", BugRunField " (no bug, already dead)")
+						success:=1, bugNone:=1
+					}
 				}
+				if !bugSkip
+					nm_BugFieldDone(BugRunField)
 				;done with Mantis
 				LastBugrunMantis:=nowUnix()
 				IniWrite LastBugrunMantis, "settings\nm_config.ini", "Collect", "LastBugrunMantis"
@@ -16231,7 +16367,7 @@ nm_Bugrun(){
 				IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
 				IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 				;loot
-				if(BugrunMantisLoot){
+				if(!bugSkip && !bugNone && (BugrunMantisLoot)){
 					if(!DisableToolUse)
 						Click "Down"
 					nm_setStatus("Looting")
@@ -16273,7 +16409,7 @@ nm_Bugrun(){
 				;rose
 				BugRunField:="rose"
 				;walk to rose from pine tree if just killed mantis
-				if((BugrunMantisCheck || QuestMantis || BuckoMantis || RileyAll) && (nowUnix()-LastBugrunMantis)>floor(1230*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01)) && MoveMethod="walk"){
+				if((BugrunMantisCheck || QuestMantis || BuckoMantis || RileyAll) && (nowUnix()-LastBugrunMantis)>floor(1230*(1-(MonsterRespawnTime?MonsterRespawnTime:0)*0.01)) && MoveMethod="walk" && !bugLost && !nm_BugFieldRecent("rose")){
 					success:=0
 					bypass:=1
 					nm_setStatus("Traveling", "Scorpions (Rose)")
@@ -16291,10 +16427,17 @@ nm_Bugrun(){
 					bypass:=0
 				}
 				i:=0
+				bugSkip:=0, bugNone:=0
 				while (not success){
 					if(A_Index>=3)
 						break
 					if(not bypass){
+						if nm_BugFieldRecent(BugRunField) { ; cleared less than a respawn ago: do not go there
+							nm_setStatus("Skipped", BugRunField " (cleared recently)")
+							bugSkip:=1, bugLost:=1
+							break
+						}
+						bugLost:=0
 						wait:=min(20000, (60-HiveBees)*1000)
 						nm_Reset(1, wait)
 						nm_setStatus("Traveling", "Scorpions (Rose)")
@@ -16403,7 +16546,14 @@ nm_Bugrun(){
 						if nm_NightInterrupt()
 							return
 					}
+					else
+					{ ; no bug on arrival: it is already dead (respawn timer), do not reset and travel again
+						nm_setStatus("Skipped", BugRunField " (no bug, already dead)")
+						success:=1, bugNone:=1
+					}
 				}
+				if !bugSkip
+					nm_BugFieldDone(BugRunField)
 				;done with Scorpions
 				LastBugrunScorpions:=nowUnix()
 				IniWrite LastBugrunScorpions, "settings\nm_config.ini", "Collect", "LastBugrunScorpions"
@@ -16413,7 +16563,7 @@ nm_Bugrun(){
 				IniWrite TotalBugKills, "settings\nm_config.ini", "Status", "TotalBugKills"
 				IniWrite SessionBugKills, "settings\nm_config.ini", "Status", "SessionBugKills"
 				;loot
-				if(BugrunScorpionsLoot){
+				if(!bugSkip && !bugNone && (BugrunScorpionsLoot)){
 					if(!DisableToolUse)
 						Click "Down"
 					nm_setStatus("Looting")
