@@ -18365,6 +18365,12 @@ nm_convert(){
 		Gdip_DisposeImage(pBMScreen)
 		return
 	}
+	balloonDue := (ConvertBalloon="always") || (ConvertBalloon="Every" && (nowUnix() - LastConvertBalloon)>(ConvertMins*60)) || (ConvertBalloon="Gather" && (ConvertGatherFlag=1 || (nowUnix() - LastConvertBalloon)>2700))
+	; nothing to wait for: do not press E, it would start converting the balloon and leave it half done
+	if ((BackpackPercentFiltered = 0) && !balloonDue) {
+		Gdip_DisposeImage(pBMScreen)
+		return
+	}
 	if (Gdip_ImageSearch(pBMScreen, bitmaps["makehoney"], , , , , , 2, , 2) = 1) {
 		SendInput "{" SC_E " down}"
 		Sleep 100
@@ -18415,7 +18421,7 @@ nm_convert(){
 		nm_setStatus("Converting", "Backpack Emptied`nTime: " duration)
 	}
 	;empty balloon
-	if((ConvertBalloon="always") || (ConvertBalloon="Every" && (nowUnix() - LastConvertBalloon)>(ConvertMins*60)) || (ConvertBalloon="Gather" && (ConvertGatherFlag=1 || (nowUnix() - LastConvertBalloon)>2700))) {
+	if (balloonDue) {
 		ConvertGatherFlag := 0
 		;balloon check
 		strikes:=0
