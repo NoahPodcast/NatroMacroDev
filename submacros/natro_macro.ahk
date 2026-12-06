@@ -12067,6 +12067,8 @@ nm_PlanterTimeUpdate(FieldName, SetStatus := 1)
 		}
 	}
 }
+; true once no health bar has been seen for ms milliseconds (since = A_TickCount of the last sighting)
+nm_BugDeadFor(since, ms := 1000) => (A_TickCount - since >= ms)
 ;syspalk if you're reading this hi
 ;(+) Keep this in for the final
 nm_HealthDetection(w:=0)
@@ -15205,19 +15207,20 @@ nm_Bugrun(){
 					{ ;wait to kill
 						if(A_Index=30)
 							success:=1
-						Loop 20
+						deadSince := A_TickCount
+						Loop
 						{
 							spiderDead:=nm_HealthDetection()
 							if(spiderDead.Length > 0)
 								Break
-							if (A_Index=10)
+							if (!r && nm_BugDeadFor(deadSince, 500))
 							{
 								SendInput "{" RotLeft " 2}"
 								r := 1
 							}
 							SendInput "{" ZoomOut "}"
 							Sleep 100
-							if (A_Index=20)
+							if nm_BugDeadFor(deadSince)
 							{
 								success:=1
 								break 2
@@ -15326,19 +15329,20 @@ nm_Bugrun(){
 						{ ;wait to kill
 							if(A_Index=10)
 								success:=1
-							Loop 10
+							deadSince := A_TickCount
+							Loop
 							{
 								ladybugDead:=nm_HealthDetection()
 								if(ladybugDead.Length > 0)
 									Break
-								if (A_Index=5)
+								if (!r && nm_BugDeadFor(deadSince, 500))
 								{
 									SendInput "{" RotLeft " 2}"
 									r := 1
 								}
 								Sleep 100
 								SendInput "{" ZoomOut "}"
-								if (A_Index=10)
+								if nm_BugDeadFor(deadSince)
 								{
 									success:=1
 									break 2
@@ -15436,19 +15440,20 @@ nm_Bugrun(){
 					loop 10 { ;wait to kill
 						if(A_Index=10)
 							success:=1
-						Loop 20
+						deadSince := A_TickCount
+						Loop
 						{
 							ladybugDead:=nm_HealthDetection()
 							if(ladybugDead.Length > 0)
 								Break
-							if (A_Index=10)
+							if (!r && nm_BugDeadFor(deadSince, 500))
 							{
 								SendInput "{" RotLeft " 2}"
 								r := 1
 							}
 							Sleep 100
 							SendInput "{" ZoomOut "}"
-							if (A_Index=20)
+							if nm_BugDeadFor(deadSince)
 							{
 								success:=1
 								break 2
@@ -15539,12 +15544,13 @@ nm_Bugrun(){
 					loop 10 { ;wait to kill
 						if(A_Index=10)
 							success:=1
-						Loop 10
+						deadSince := A_TickCount
+						Loop
 						{
 							cloverDead:=nm_HealthDetection()
 							if(cloverDead.Length > 0)
 								Break
-							else if (A_Index=10)
+							else if nm_BugDeadFor(deadSince)
 							{
 								success:=1
 								break 2
@@ -15655,19 +15661,20 @@ nm_Bugrun(){
 					loop 12 { ;wait to kill
 						if(A_Index=12)
 							success:=1
-						Loop 20
+						deadSince := A_TickCount
+						Loop
 						{
 							blufDead:=nm_HealthDetection()
 							if(blufDead.Length > 0)
 								Break
-							if (A_Index=10)
+							if (!r && nm_BugDeadFor(deadSince, 500))
 							{
 								SendInput "{" RotLeft " 2}"
 								r := 1
 							}
 							Sleep 100
 							SendInput "{" ZoomOut "}"
-							if (A_Index=20)
+							if nm_BugDeadFor(deadSince)
 							{
 								success:=1
 								break 2
@@ -15747,19 +15754,20 @@ nm_Bugrun(){
 						loop 15 { ;wait to kill
 							if(A_Index=15)
 								success:=1
-							Loop 20
+							deadSince := A_TickCount
+							Loop
 							{
 								bambDead:=nm_HealthDetection()
 								if(bambDead.Length > 0)
 									Break
-								if (A_Index=10)
+								if (!r && nm_BugDeadFor(deadSince, 500))
 								{
 									SendInput "{" RotLeft " 2}"
 									r := 1
 								}
 								Sleep 100
 								SendInput "{" ZoomOut "}"
-								if (A_Index=20)
+								if nm_BugDeadFor(deadSince)
 								{
 									success:=1
 									break 2
@@ -15899,19 +15907,20 @@ nm_Bugrun(){
 					loop 20 { ;wait to kill
 						if(A_Index=20)
 							success:=1
-						Loop 20
+						deadSince := A_TickCount
+						Loop
 						{
 							pineappleDead:=nm_HealthDetection()
 							if(pineappleDead.Length > 0)
 								Break
-							if (A_Index=10)
+							if (!r && nm_BugDeadFor(deadSince, 500))
 							{
 								SendInput "{" RotLeft " 2}"
 								r := 1
 							}
 							Sleep 100
 							SendInput "{" ZoomOut "}"
-							if (A_Index=20)
+							if nm_BugDeadFor(deadSince)
 							{
 								success:=1
 								break 2
@@ -16160,19 +16169,20 @@ nm_Bugrun(){
 						loop 20 { ;wait to kill
 							if(A_Index=20)
 								success:=1
-							Loop 10
+							deadSince := A_TickCount
+							Loop
 							{
 								pineDead:=nm_HealthDetection()
 								if(pineDead.Length > 0)
 									Break
-								if (A_Index=5)
+								if (!r && nm_BugDeadFor(deadSince, 500))
 								{
 									SendInput "{" RotLeft " 2}"
 									r := 1
 								}
 								Sleep 100
 								SendInput "{" ZoomOut "}"
-								if (A_Index=10)
+								if nm_BugDeadFor(deadSince)
 								{
 									success:=1
 									break 2
