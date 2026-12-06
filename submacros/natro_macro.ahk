@@ -14133,10 +14133,14 @@ nm_SolveMemoryMatch(MemoryMatchGame:="") {
 	ClickNum:=0
 	Chances:=8
 	LastChance:=0
+	missedClicks:=0 ; clicks in a row that revealed no tile: the game window has closed
 
 	Loop 10 { ; Numer of available Chances.
 		if(Chances=2) {
+			chancesWait := A_TickCount
 			Loop 1000 {
+				if (A_TickCount - chancesWait > 5000) ; window closed (game won): do not wait ~15 s for a counter that is gone
+					break
 				pBMScreen := Gdip_BitmapFromScreen(middleX-275-Xoffset "|" middleY-146 "|100|100") ; Detect Number of Chances
 				if(Gdip_ImageSearch(pBMScreen, bitmaps["Chances1"], , , , , , 10, , 2) = 1)  {
 					LastChance := 1
@@ -14254,6 +14258,12 @@ nm_SolveMemoryMatch(MemoryMatchGame:="") {
 				sleep 10
 			}
 			Sleep 300
+
+			; the game is over (won, or out of tries) once clicks stop revealing tiles:
+			; leave now instead of clicking into the void for the remaining chances
+			missedClicks := MMItemOAC ? 0 : missedClicks + 1
+			if (missedClicks >= 2)
+				break 2
 
 			if(MMItemOAC=1 && PairFoundOAC!=1 && (A_Index=1 || (A_Index=2 && MatchFoundOAC!=1))) {
 				StoreItemOAC[Tile] := Gdip_BitmapFromScreen(TileXCordOAC-25 "|" TileYCordOAC-25 "|50|50") ; Detect Clicked Item
